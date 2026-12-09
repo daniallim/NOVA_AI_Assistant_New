@@ -1,12 +1,10 @@
 """
-Model client for NOVA - now talks to LM Studio's local server
-(OpenAI-compatible API) instead of Ollama.
+Model client for NOVA - LM Studio integration (SUPERSEDED in v3.0.0).
 
-The class is still called OllamaClient so ui.py doesn't need changing;
-LMStudioClient is an alias for readability.
-
-In LM Studio: open the "Developer" tab (or "Local Server"), load your model,
-and click "Start Server". Default address is http://127.0.0.1:1234
+NOVA now uses the OpenCode CLI (see opencode_client.py) instead of LM Studio.
+This module is retained only for backward compatibility and is no longer
+imported by ui.py. It requires LM Studio running a Local Server and offers no
+human-approval or structured-JSON streaming; prefer OpenCodeClient.
 """
 
 import requests

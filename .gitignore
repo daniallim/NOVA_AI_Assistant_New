@@ -24,3 +24,6 @@ __pycache__/
 
 # Logs
 *.log
+
+# Local AI provider/model settings (user-specific, regenerated at runtime)
+nova_settings.json

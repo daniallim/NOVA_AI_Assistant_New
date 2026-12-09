@@ -1,18 +1,176 @@
 APP_NAME = "NOVA"
-APP_VERSION = "2.0.0"
+APP_VERSION = "3.2.1"
 
 # ----------------------------------------------------------------------
-# LM Studio
+# OpenCode CLI multi-provider AI backend
 # ----------------------------------------------------------------------
-# Start the local server in LM Studio before using NOVA.
-LMSTUDIO_URL = "http://localhost:1234/v1"
+# OpenCode is a free, local-first CLI agent. NOVA drives it with Python
+# subprocess, parses its structured JSON (--format json) output, and never
+# requires paid API keys. Authentication for connected providers (ChatGPT,
+# Gemini, etc.) is handled entirely by OpenCode's own auth system
+# (`opencode auth`); NOVA never stores passwords or tokens.
+#
+# Install OpenCode once (https://opencode.ai) and make sure `opencode` is on
+# your PATH. NOVA does NOT require LM Studio, Ollama, or any paid key.
+# ----------------------------------------------------------------------
+OPENCODE_BINARY = "opencode"
+OPENCODE_TIMEOUT = 120  # seconds; configurable per-run via the UI status bar
+OPENCODE_LOG_FILE = "nova_opencode.log"
 
-# Must match a model ID returned by:
-# http://localhost:1234/v1/models
-LMSTUDIO_MODEL = "ministral-3-8b-instruct-2512"
+# ----------------------------------------------------------------------
+# n8n Community Edition - self-hosted workflow automation engine
+# ----------------------------------------------------------------------
+# NOVA connects to a locally-running n8n instance via HTTP webhooks.
+# n8n API keys and webhook secrets are held in memory only - never written
+# to disk or included in execution logs.
+#
+# Start n8n locally (default port 5678) before using automation features:
+#     n8n start
+# NOVA does NOT expose n8n publicly and does not require n8n to run for
+# core AI assistant functionality.
+# ----------------------------------------------------------------------
+N8N_BASE_URL = "http://localhost:5678"
+N8N_WEBHOOK_PATH = "nova"          # webhook path prefix: /webhook/nova/<workflow>
+N8N_TIMEOUT = 30                   # seconds per webhook request
+N8N_LOG_FILE = "nova_n8n.log"
+N8N_AGENTS_FILE = "nova_agents.json"
 
-# NOVA uses LM Studio only. No Ollama fallback.
-OLLAMA_AUTO_FALLBACK = False
+# Default execution mode: agents run sequentially by default.
+AGENT_EXECUTION_MODE = "sequential"
+AGENT_MAX_RETRIES = 2
+AGENT_MAX_STEPS_PER_WORKFLOW = 20  # prevents infinite execution loops
+
+# Restricted operations that always require explicit human approval before
+# any agent may request them (consistent with OpenCode safety gate).
+AGENT_HIGH_RISK_OPERATIONS = {
+    "file_write", "file_edit", "file_delete",
+    "shell", "terminate", "kill",
+    "git_commit", "git_push", "deployment",
+}
+
+# Project directory restriction - agents are confined to this directory.
+# Empty string means "no project selected" and no file operations are allowed.
+AGENT_PROJECT_DIRECTORY = ""
+
+# ----------------------------------------------------------------------
+# Multi-project management
+# ----------------------------------------------------------------------
+# NOVA supports multiple software projects.  Each project has its own
+# configuration, detected stack, and execution history.  No project name is
+# hardcoded - all projects are user-defined.
+# ----------------------------------------------------------------------
+PROJECTS_FILE = "nova_projects.json"
+
+# File patterns used to auto-detect programming languages and frameworks.
+PROJECT_DETECTION_PATTERNS = {
+    "Python": ["requirements.txt", "setup.py", "pyproject.toml", "Pipfile", "*.py"],
+    "Node.js": ["package.json", "package-lock.json", "yarn.lock", "*.js", "*.ts"],
+    "Rust": ["Cargo.toml", "Cargo.lock", "*.rs"],
+    "Go": ["go.mod", "go.sum", "*.go"],
+    "Java": ["pom.xml", "build.gradle", "*.java"],
+    "C#": ["*.csproj", "*.sln", "*.cs"],
+    "PHP": ["composer.json", "*.php"],
+    "Ruby": ["Gemfile", "*.rb"],
+}
+
+# Indicators of a Git repository.
+PROJECT_GIT_INDICATORS = [".git", ".gitignore"]
+
+# Maximum number of recent projects to keep in history.
+PROJECT_MAX_HISTORY = 20
+
+# Providers whose models are treated as free by default. OpenCode's own
+# tier (provider id "opencode") and local Ollama models are free. Providers
+# like openai / anthropic are assumed paid unless the user explicitly picks
+# them - NOVA never auto-switches to a paid model.
+FREE_MODEL_PROVIDERS = {"opencode", "ollama", "local"}
+
+# Model ids that are known free regardless of provider prefix.
+KNOWN_FREE_MODELS = {"opencode/beam-free"}
+
+# Model id prefixes that OpenCode reports but that should never be
+# auto-selected because they are paid / research models.
+PAID_MODEL_PREFIXES = (
+    "openai/gpt-5.6",
+    "openai/gpt-6",
+    "anthropic/",
+    "google/gemini-4",
+)
+
+# When True, NOVA auto-selects a free model at startup if the user has not
+# already saved a preference. Otherwise the user must pick a model manually.
+AUTO_SELECT_FREE_MODEL = True
+
+# ----------------------------------------------------------------------
+# AI provider definitions (display metadata only; auth is via OpenCode)
+# ----------------------------------------------------------------------
+AI_PROVIDERS = {
+    "opencode": {
+        "id": "opencode",
+        "name": "OpenCode CLI",
+        "description": "Free local-first models via OpenCode",
+        "paid": False,
+    },
+    "openai": {
+        "id": "openai",
+        "name": "OpenAI ChatGPT",
+        "description": "Connected ChatGPT subscription via OpenCode auth",
+        "paid": True,
+    },
+    "google": {
+        "id": "google",
+        "name": "Google Gemini",
+        "description": "Gemini models via OpenCode (free tier + paid)",
+        "paid": False,
+    },
+    "anthropic": {
+        "id": "anthropic",
+        "name": "Anthropic Claude",
+        "description": "Claude models via OpenCode (paid)",
+        "paid": True,
+    },
+    "ollama": {
+        "id": "ollama",
+        "name": "Ollama (Local)",
+        "description": "Local models running on your machine",
+        "paid": False,
+    },
+    "openrouter": {
+        "id": "openrouter",
+        "name": "OpenRouter",
+        "description": "Access many models via OpenCode (mixed free/paid)",
+        "paid": False,
+    },
+}
+
+# ----------------------------------------------------------------------
+# Safety / human approval (restricted & destructive operations)
+# ----------------------------------------------------------------------
+# Operations OpenCode is never allowed to execute autonomously. When the
+# model requests one, NOVA kills the subprocess and asks the user for
+# explicit approval BEFORE anything further happens (session continuation).
+OPENCODE_HIGH_RISK_TOOLS = {
+    "write", "edit", "str_replace", "edit_file",
+    "shell", "terminate", "kill",
+}
+
+# Shell command patterns that are treated as destructive / high-risk and
+# always require explicit human approval before they may run.
+OPENCODE_DESTRUCTIVE_SHELL_PATTERNS = [
+    r"\brm\b", r"\bdel\b", r"\berase\b", r"\bformat\b",
+    r"\bgit\s+push\b", r"\bgit\s+reset\b", r"\bgit\s+checkout\s+-f\b",
+    r"\bchmod\b", r"\bchown\b", r"\bshutdown\b", r"\breboot\b",
+    r"\bhalt\b", r"\bpoweroff\b", r"\binit\s+0\b", r"\bkill\b",
+    r"\bdiskpart\b", r"\bfdisk\b", r">\s*/dev/", r"2>&1",
+]
+
+# When True (default), shell tool use is disabled entirely unless the user
+# explicitly enables it. This guarantees restricted operations cannot run
+# without a conscious opt-in.
+OPENCODE_ALLOW_SHELL_TOOL = False
+
+# When True, git push / destructive git operations are disabled entirely.
+OPENCODE_ALLOW_GIT_PUSH = False
 
 # ----------------------------------------------------------------------
 # Desktop window
